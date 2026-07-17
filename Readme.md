@@ -1,0 +1,13 @@
+## Dependencies  
+libftdi https://www.intra2net.com/en/developer/libftdi/documentation/  
+enttec dmx usb pro https://www.enttec.co.uk/de/product/dmx-usb-interfaces/dmx-usb-pro-professional-1u-usb-to-dmx512-converter/  
+libE131 https://github.com/hhromic/libe131
+
+
+## Install on Ubuntu (Debian based systems)
+like shown here: 
+https://pylibftdi.readthedocs.io/en/0.20.0/installation.html
+
+create file `/etc/udev/rules.d/99-ftdi.rules`   
+add `SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6001", GROUP="dialout", MODE="0666"`  
+add user to group `sudo usermod -aG dialout $USER`
