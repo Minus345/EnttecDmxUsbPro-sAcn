@@ -1,8 +1,8 @@
 ## Dependencies  
 libftdi https://www.intra2net.com/en/developer/libftdi/documentation/  
+`sudo apt install libftdi1-dev`  
 enttec dmx usb pro https://www.enttec.co.uk/de/product/dmx-usb-interfaces/dmx-usb-pro-professional-1u-usb-to-dmx512-converter/  
 libE131 https://github.com/hhromic/libe131
-
 
 ## Install on Ubuntu (Debian based systems)
 like shown here: 

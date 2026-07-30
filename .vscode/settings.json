@@ -1,5 +1,8 @@
 {
 	"cSpell.words": [
 		"ftdi"
-	]
+	],
+	"[c]": {
+		"editor.suggest.insertMode": "insert"
+	}
 }
