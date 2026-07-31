@@ -1,6 +1,10 @@
 {
 	"cSpell.words": [
-		"ftdi"
+		"ftdi",
+		"lftdi",
+		"libe",
+		"LIBE",
+		"lusb"
 	],
 	"[c]": {
 		"editor.suggest.insertMode": "insert"
