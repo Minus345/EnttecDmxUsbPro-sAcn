@@ -29,11 +29,6 @@ int setupSAcn(int universe) {
 		perror("sockopt");
 	}
 
-	int optval;
-	socklen_t optlen = sizeof(optval);
-	getsockopt(sockfd, IPPROTO_IP, IP_MULTICAST_LOOP, &optval, &optlen);
-	printf("IP_MULTICAST_LOOP: %i\n", optval);
-
 	// bind the socket to the default E1.31 port
 	if (e131_bind(sockfd, E131_DEFAULT_PORT) < 0) {
 		perror("e131_bind");
@@ -42,7 +37,7 @@ int setupSAcn(int universe) {
 
 	// join the socket to multicast group for universe universe on the default network interface
 	// ifindex = 0:default interface
-	if (e131_multicast_join_iface(sockfd, universe, 0) < 0) {
+	if (e131_multicast_join_iface(sockfd, universe, 1) < 0) {
 		perror("e131_multicast_join_iface");
 		return -1;
 	}

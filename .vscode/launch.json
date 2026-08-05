@@ -1,0 +1,41 @@
+{
+	// Verwendet IntelliSense zum Ermitteln möglicher Attribute.
+	// Zeigen Sie auf vorhandene Attribute, um die zugehörigen Beschreibungen anzuzeigen.
+	// Weitere Informationen finden Sie unter https://go.microsoft.com/fwlink/?linkid=830387
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "(gdb) Starten Main",
+			"type": "cppdbg",
+			"request": "launch",
+			"program": "${workspaceFolder}/main",
+			"args": [],
+			"stopAtEntry": false,
+			"cwd": "${workspaceFolder}",
+			"environment": [],
+			"externalConsole": true,
+			"miDebuggerPath": "/usr/bin/gdb",
+			"MIMode": "gdb",
+			"setupCommands": [
+				{
+					"description": "Automatische Strukturierung und Einrückung für gdb aktivieren",
+					"text": "-enable-pretty-printing",
+					"ignoreFailures": true
+				},
+				{
+					"description": "Disassemblierungsvariante auf Intel festlegen",
+					"text": "-gdb-set disassembly-flavor intel",
+					"ignoreFailures": true
+				},
+				{
+					// from https://github.com/microsoft/vscode-cpptools/issues/13667
+					// This fixes the bug where gdb hangs on starting with the error -
+					// warning: GDB: Failed to set controlling terminal: Operation not permitted\n"
+					"description": "Wipe debuginfod URLs to bypass extension bug",
+					"text": "set debuginfod urls ",
+					"ignoreFailures": true
+				}
+			]
+		}
+	],
+}

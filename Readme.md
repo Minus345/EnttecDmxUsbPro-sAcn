@@ -11,3 +11,8 @@ https://pylibftdi.readthedocs.io/en/0.20.0/installation.html
 create file `/etc/udev/rules.d/99-ftdi.rules`   
 add `SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6001", GROUP="dialout", MODE="0666"`  
 add user to group `sudo usermod -aG dialout $USER`
+
+## Usage
+`./main Universe [Network Interface Index]`  
+Network Interface is optional. If nothing is supplied the default interface is used.
+If your run the program without parameters your available network interfaces with the corresponding index are shown

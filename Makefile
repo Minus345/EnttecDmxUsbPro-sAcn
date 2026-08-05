@@ -1,7 +1,7 @@
 .PHONY: all clean
 
 CC = gcc
-CFLAGS = -Wall -Werror -I.
+CFLAGS = -g -Wall -Werror -I.
 SRC_DIR := src
 BUILD_DIR := build
 LIBE131_DIR := libe131
