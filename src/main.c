@@ -1,9 +1,11 @@
-#include "Ftdi.h"
 #include "libe131/e131.h"
-#include "sAcnReceiver.h"
 #include <arpa/inet.h>
+#include <errno.h>
 #include <ifaddrs.h>
+#include <libftdi1/ftdi.h>
+#include <limits.h>
 #include <linux/if_link.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,11 +13,9 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <net/if.h>
-#include <errno.h>
-#include <limits.h>
 
-#define _GNU_SOURCE /* To get defns of NI_MAXSERV and NI_MAXHOST */
+#define _GNU_SOURCE             /* To get defns of NI_MAXSERV and NI_MAXHOST */
+#define DMX_UNIVERSE_LENGTH 513 // DMX Payload: Startcode (= 0x0) + 512 Kanäle
 
 void printNetworkInterfaces() {
 	printf("Network interfaces: --------------------------\nName     (Index) Family\n");
@@ -38,7 +38,7 @@ void printNetworkInterfaces() {
 
 		/* Display interface name and family (including symbolic form of the latter for the common families).  */
 
-		//skip AF_PACKET
+		// skip AF_PACKET
 		if (family == AF_PACKET)
 			continue;
 
@@ -49,7 +49,7 @@ void printNetworkInterfaces() {
 		}
 
 		printf("%-8s (%d) %s \n", ifa->ifa_name, index,
-		       (family == AF_INET)  ? "AF_INET"
+		       (family == AF_INET)    ? "AF_INET"
 		       : (family == AF_INET6) ? "AF_INET6"
 		                              : "???");
 
@@ -73,35 +73,32 @@ void printNetworkInterfaces() {
 	printf("----------------------------------------------\n");
 }
 
-int main(int argc, char *argv[]) {
-	printNetworkInterfaces();
-	char* usage = "Usage: Universe [Network Interface Index]\n";
-	int universe = 0;
-	int networkInterfaceIndex = 0;
+void parseArgumentsOrDie(int argc, char *argv[], int *universe, int *networkInterfaceIndex) {
+	char *usage = "Usage: Universe [Network Interface Index]\n";
 
-	if(argc < 2 || argc > 3) {
+	if (argc < 2 || argc > 3) {
 		fprintf(stderr, "%s", usage);
 		exit(EXIT_FAILURE);
 	}
-	if(argc >= 2) {
+	if (argc >= 2) {
 		long universe_long = strtol(argv[1], NULL, 10);
-		if(universe_long == 0 && errno == ERANGE) {
+		if (universe_long == 0 && errno == ERANGE) {
 			fprintf(stderr, "Invalid universe number\n");
 			exit(EXIT_FAILURE);
 		}
-		if(universe_long > INT_MAX){
+		if (universe_long > INT_MAX) {
 			fprintf(stderr, "Universe number too large\n");
 			exit(EXIT_FAILURE);
-		}	
-		universe = (int)universe_long;
-		if(universe < 1 || universe > 63999) {
+		}
+		*universe = (int)universe_long;
+		if (*universe < 1 || *universe > 63999) {
 			fprintf(stderr, "Universe must be between 1 and 63999\n");
 			exit(EXIT_FAILURE);
 		}
 	}
-	if(argc >= 3) {
+	if (argc >= 3) {
 		long networkInterfaceIndex_long = strtol(argv[2], NULL, 10);
-		if(networkInterfaceIndex_long == 0 && errno == ERANGE) {
+		if (networkInterfaceIndex_long == 0 && errno == ERANGE) {
 			fprintf(stderr, "Invalid network interface index\n");
 			exit(EXIT_FAILURE);
 		}
@@ -109,31 +106,100 @@ int main(int argc, char *argv[]) {
 			fprintf(stderr, "Network interface index too large\n");
 			exit(EXIT_FAILURE);
 		}
-		networkInterfaceIndex = (int)networkInterfaceIndex_long;
-		if(networkInterfaceIndex < 0) {
+		*networkInterfaceIndex = (int)networkInterfaceIndex_long;
+		if (*networkInterfaceIndex < 0) {
 			fprintf(stderr, "Network Interface Index must be greater than or equal to 0\n");
 			exit(EXIT_FAILURE);
 		}
 	}
+}
+
+int setupSocketOrDie(int universe, int networkInterfaceIndex) {
+	int sockfd;
+	// create a socket for E1.31
+	if ((sockfd = e131_socket()) < 0) {
+		perror("e131_socket");
+		exit(EXIT_FAILURE);
+	}
+
+	// Reuse local address
+	int flag = 1;
+	if (setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &flag, sizeof(flag)) == -1) {
+		perror("sockopt");
+	}
+
+	// it will deliver messages only from the groups that have been explicitly joined
+	int val = 0;
+	if (setsockopt(sockfd, IPPROTO_IP, IP_MULTICAST_ALL, &val, sizeof(val)) == -1) {
+		perror("sockopt");
+	}
+
+	// bind the socket to the default E1.31 port
+	if (e131_bind(sockfd, E131_DEFAULT_PORT) < 0) {
+		perror("e131_bind");
+		exit(EXIT_FAILURE);
+	}
+
+	// join the socket to multicast group for universe universe on the default network interface
+	// ifindex = 0: default interface
+	if (e131_multicast_join_iface(sockfd, universe, 1) < 0) {
+		perror("e131_multicast_join_iface");
+		exit(EXIT_FAILURE);
+	}
+	return sockfd;
+}
+
+struct ftdi_context *setupFtdiOrDie() {
+	struct ftdi_context *ftdi;
+	int ret;
+	if ((ftdi = ftdi_new()) == 0) {
+		fprintf(stderr, "ftdi_new failed\n");
+		exit(EXIT_FAILURE);
+	}
+
+	if ((ret = ftdi_usb_open(ftdi, 0x0403, 0x6001)) < 0) {
+		fprintf(stderr, "unable to open ftdi device: %d (%s)\n", ret, ftdi_get_error_string(ftdi));
+		ftdi_free(ftdi);
+		exit(EXIT_FAILURE);
+	}
+	return ftdi;
+}
+
+int FtdiSendFrame(struct ftdi_context *ftdi, unsigned char *dmx) {
+	// Enttec Frame
+	unsigned char frame[520];
+	frame[0] = 0x7E;                              // Start of message delimiter
+	frame[1] = 0x06;                              // Label to identify type of message -> Send DMX Packet
+	frame[2] = DMX_UNIVERSE_LENGTH & 0xFF;        // Data length LSB
+	frame[3] = (DMX_UNIVERSE_LENGTH >> 8) & 0xFF; // Data length MSB
+	memcpy(&frame[4], dmx, DMX_UNIVERSE_LENGTH);  // Data bytes
+	frame[4 + DMX_UNIVERSE_LENGTH] = 0xE7;        // End of message delimiter
+
+	// Send
+	int written = ftdi_write_data(ftdi, frame, 5 + DMX_UNIVERSE_LENGTH);
+	// printf("Written bytes: %d\n", written);
+	return written;
+}
+
+int main(int argc, char *argv[]) {
+	printNetworkInterfaces();
+
+	int universe = 0;
+	int networkInterfaceIndex = 0;
+	parseArgumentsOrDie(argc, argv, &universe, &networkInterfaceIndex);
 
 	printf("Universe: %d\n", universe);
 	printf("Network Interface Index: %d\n", networkInterfaceIndex);
 
-	int sockfd = setupSAcn(universe);
-	if (sockfd == -1) {
-		exit(EXIT_FAILURE);
-	}
+	int sockfd = setupSocketOrDie(universe, networkInterfaceIndex);
 
+	struct ftdi_context *ftdi = setupFtdiOrDie();
+
+	// loop to receive E1.31 packets
 	e131_packet_t packet;
 	e131_error_t error;
 	uint8_t last_seq = 0x00;
 
-	struct ftdi_context *ftdi = setupFtdi();
-	if (ftdi == NULL) {
-		exit(EXIT_FAILURE);
-	}
-
-	// loop to receive E1.31 packets
 	fprintf(stderr, "waiting for E1.31 packets ...\n");
 	while (1) {
 
@@ -145,14 +211,14 @@ int main(int argc, char *argv[]) {
 			fprintf(stderr, "e131_pkt_validate: %s\n", e131_strerror(error));
 			continue;
 		}
-		//e131_pkt_dump(stderr, &packet);
+		// e131_pkt_dump(stderr, &packet);
 		if (e131_pkt_discard(&packet, last_seq)) {
 			fprintf(stderr, "warning: packet out of order received\n");
 			last_seq = packet.frame.seq_number;
 			continue;
 		}
 		last_seq = packet.frame.seq_number;
-		sendFrame(ftdi, packet.dmp.prop_val);
+		FtdiSendFrame(ftdi, packet.dmp.prop_val);
 	}
 
 	return EXIT_SUCCESS;
