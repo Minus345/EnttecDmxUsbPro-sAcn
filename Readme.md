@@ -2,7 +2,9 @@
 libftdi https://www.intra2net.com/en/developer/libftdi/documentation/  
 `sudo apt install libftdi1-dev`  
 enttec dmx usb pro https://www.enttec.co.uk/de/product/dmx-usb-interfaces/dmx-usb-pro-professional-1u-usb-to-dmx512-converter/  
-libE131 https://github.com/hhromic/libe131
+libE131 https://github.com/hhromic/libe131  
+sAcn Specs https://tsp.esta.org/tsp/documents/docs/E1-31-2016.pdf  
+https://tsp.esta.org/tsp/documents/docs/E1-31-2018.pdf
 
 ## Install on Ubuntu (Debian based systems)
 like shown here: 

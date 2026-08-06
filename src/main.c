@@ -12,10 +12,12 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
-#define _GNU_SOURCE             /* To get defns of NI_MAXSERV and NI_MAXHOST */
-#define DMX_UNIVERSE_LENGTH 513 // DMX Payload: Startcode (= 0x0) + 512 Kanäle
+#define _GNU_SOURCE                         /* To get defns of NI_MAXSERV and NI_MAXHOST */
+#define DMX_UNIVERSE_LENGTH 513             // DMX Payload: Startcode (= 0x0) + 512 Kanäle
+#define E131_NETWORK_DATA_LOSS_TIMEOUT 2500 // ms
 
 void printNetworkInterfaces() {
 	printf("Network interfaces: --------------------------\nName     (Index) Family\n");
@@ -134,6 +136,14 @@ int setupSocketOrDie(int universe, int networkInterfaceIndex) {
 		perror("sockopt");
 	}
 
+	// set receive timeout
+	struct timeval tv;
+	tv.tv_sec = E131_NETWORK_DATA_LOSS_TIMEOUT / 1000;
+	tv.tv_usec = 0;
+	if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof tv) == -1) {
+		perror("sockopt");
+	}
+
 	// bind the socket to the default E1.31 port
 	if (e131_bind(sockfd, E131_DEFAULT_PORT) < 0) {
 		perror("e131_bind");
@@ -181,6 +191,26 @@ int FtdiSendFrame(struct ftdi_context *ftdi, unsigned char *dmx) {
 	return written;
 }
 
+char *getCurrentTimeString() {
+	char *timeNotAvailable = "Time not available";
+	time_t rawtime;
+	struct tm *timeinfo;
+	time(&rawtime);
+	if (rawtime == ((time_t)-1)) {
+		return timeNotAvailable;
+	}
+	timeinfo = localtime(&rawtime);
+	if (timeinfo == NULL) {
+		return timeNotAvailable;
+	}
+	char *result = asctime(timeinfo);
+	if (result == NULL) {
+		return timeNotAvailable;
+	}
+	result[strlen(result) - 1] = '\0'; // remove newline character
+	return result;
+}
+
 int main(int argc, char *argv[]) {
 	printNetworkInterfaces();
 
@@ -204,6 +234,10 @@ int main(int argc, char *argv[]) {
 	while (1) {
 
 		if (e131_recv(sockfd, &packet) < 0) {
+			if (errno == EAGAIN || errno == EWOULDBLOCK) {
+				fprintf(stderr, "warning [%s]: no E1.31 packet received for %d ms\n", getCurrentTimeString(), E131_NETWORK_DATA_LOSS_TIMEOUT);
+				continue;
+			}
 			perror("e131_recv");
 			exit(EXIT_FAILURE);
 		}
@@ -213,7 +247,7 @@ int main(int argc, char *argv[]) {
 		}
 		// e131_pkt_dump(stderr, &packet);
 		if (e131_pkt_discard(&packet, last_seq)) {
-			fprintf(stderr, "warning: packet out of order received\n");
+			fprintf(stderr, "warning [%s]: packet out of order received\n", getCurrentTimeString());
 			last_seq = packet.frame.seq_number;
 			continue;
 		}
